@@ -1,0 +1,8 @@
+#!/bin/sh
+# Nothing Liquid (nvidia/install.sh): the X server of SDDM's login screen, with
+# Mesa's EGL alone. glvnd asks NVIDIA's EGL first, which wakes the NVIDIA GPU
+# just to hear it isn't wanted: seconds of black screen before the login screen.
+# (hypr/hyprland/gpu.lua does the same for Hyprland.)
+mesa=/usr/share/glvnd/egl_vendor.d/50_mesa.json
+[ -f "$mesa" ] && export __EGL_VENDOR_LIBRARY_FILENAMES="$mesa"
+exec /usr/bin/X "$@"

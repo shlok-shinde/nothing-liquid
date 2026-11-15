@@ -32,6 +32,7 @@ RULES=/etc/udev/rules.d/61-nothing-liquid-gpu.rules
 MODPROBE=/etc/modprobe.d/nothing-liquid-nvidia.conf
 GREETER_XORG=/etc/nothing-liquid/greeter-xorg.conf
 SDDM_DROPIN=/etc/sddm.conf.d/30-nothing-liquid-gpu.conf
+GREETER_X=/usr/local/lib/nothing-liquid/greeter-X
 SDDM_CONF=/etc/sddm.conf
 FIREFOX_DESKTOP=/usr/share/applications/firefox.desktop
 FIREFOX_OVERRIDE="${XDG_DATA_HOME:-$HOME/.local/share}/applications/firefox.desktop"
@@ -51,8 +52,8 @@ case "${1:-}" in
     say "bringing the GPU back if an earlier version took it off the bus"
     [[ -x "$LIB/gpu-power" ]] && sudo "$LIB/gpu-power" on
     sudo systemctl disable --now nothing-liquid-gpu-power.service 2>/dev/null || true
-    [[ -f "$SDDM_CONF" ]] && sudo sed -i "s| -config $GREETER_XORG||" "$SDDM_CONF"
-    sudo rm -f "$UNIT" "$RULES" "$MODPROBE" "$LIB/gpu-power" "$GREETER_XORG" "$SDDM_DROPIN"
+    [[ -f "$SDDM_CONF" ]] && sudo sed -i -e "s| -config $GREETER_XORG||" -e "s|^ServerPath=$GREETER_X\$|ServerPath=/usr/bin/X|" "$SDDM_CONF"
+    sudo rm -f "$UNIT" "$RULES" "$MODPROBE" "$LIB/gpu-power" "$GREETER_XORG" "$SDDM_DROPIN" "$GREETER_X"
     for f in "$FIREFOX_OVERRIDE" "$FIREFOX_WRAPPER"; do
       grep -qxF "$FIREFOX_MARK" "$f" 2>/dev/null && rm -f "$f"
     done
@@ -156,12 +157,27 @@ sddm_server="$(cat /usr/lib/sddm/sddm.conf.d/*.conf /etc/sddm.conf.d/*.conf "$SD
 if [[ "$dm" == sddm && "${sddm_server:-x11}" == x11 ]]; then
   say "the login screen on the integrated GPU (from the next time it shows)"
   sudo install -D -m 644 "$HERE/greeter-xorg.conf" "$GREETER_XORG"
+  # ...started through greeter-X, with Mesa's EGL alone: NVIDIA's wakes the GPU
+  sudo install -D -m 755 "$HERE/greeter-X" "$GREETER_X"
   if grep -q '^ServerArguments=' "$SDDM_CONF" 2>/dev/null; then
     grep -q -- "-config $GREETER_XORG" "$SDDM_CONF" \
       || sudo sed -i "s|^ServerArguments=.*|& -config $GREETER_XORG|" "$SDDM_CONF"
+    args_dropin=()
   else
+    args_dropin=("ServerArguments=-nolisten tcp -config $GREETER_XORG")
+  fi
+  # A ServerPath in /etc/sddm.conf is replaced only when it is the stock one
+  if grep -q '^ServerPath=' "$SDDM_CONF" 2>/dev/null; then
+    sudo sed -i "s|^ServerPath=/usr/bin/X\$|ServerPath=$GREETER_X|" "$SDDM_CONF"
+    path_dropin=()
+  else
+    path_dropin=("ServerPath=$GREETER_X")
+  fi
+  if (( ${#args_dropin[@]} + ${#path_dropin[@]} )); then
     printf '%s\n' "# Nothing Liquid (nvidia/install.sh): the login screen's X server on the integrated GPU" \
-      "[X11]" "ServerArguments=-nolisten tcp -config $GREETER_XORG" | sudo tee "$SDDM_DROPIN" >/dev/null
+      "[X11]" "${args_dropin[@]}" "${path_dropin[@]}" | sudo tee "$SDDM_DROPIN" >/dev/null
+  else
+    sudo rm -f "$SDDM_DROPIN"
   fi
 fi
 
