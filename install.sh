@@ -3,6 +3,8 @@
 #
 #   ./install.sh            apply (backs up everything it replaces)
 #   ./install.sh --dry-run  show what would change, change nothing
+#   ./install.sh --quickshell  also build and install the Quickshell this shell is
+#                            made for, when yours is another build (see 1b below)
 #
 # What it does:
 #   1. builds the glass plugin (hyprglass fork, branch nothing-liquid) if needed, against
@@ -36,8 +38,8 @@ STATE="$HOME/.local/share/nothing-liquid"
 BACKUP="$STATE/backup-$STAMP"   # this run's backup
 ORIG="$STATE/original"          # before the first install; what uninstall puts back
 SO="$HOME/.local/lib/nothing-liquid/hyprglass.so"
-DRY=0; FORCE=0
-for a in "$@"; do case "$a" in --dry-run) DRY=1 ;; --force) FORCE=1 ;; *) echo "unknown option $a"; exit 2 ;; esac; done
+DRY=0; FORCE=0; QSBUILD=0
+for a in "$@"; do case "$a" in --dry-run) DRY=1 ;; --force) FORCE=1 ;; --quickshell) QSBUILD=1 ;; *) echo "unknown option $a"; exit 2 ;; esac; done
 
 say()  { printf '\033[1m·\033[0m %s\n' "$*"; }
 warn() { printf '\033[31m·\033[0m %s\n' "$*"; }
@@ -70,6 +72,49 @@ say "installing plugin -> ~/.local/lib/nothing-liquid/hyprglass.so"
 run mkdir -p "$HOME/.local/lib/nothing-liquid"
 run strip --strip-debug -o "$SO.new" "$PLUGIN_SRC/hyprglass.so"
 run mv -f "$SO.new" "$SO"   # a rename, never an overwrite: the running Hyprland has the old one mapped
+
+# ── 1b. Quickshell ───────────────────────────────────────────────────────────
+# The shell is made for the Quickshell build the dots pin (end-4's package
+# recipe). Another build usually still runs it, but:
+#   - builds from before 2026-03-25 take seconds longer to start, a black screen
+#     after every login: their scan of the shell's files slows down with each
+#     file (some 600 of them)
+#   - a build made for an older Qt than the system's now can crash
+# --quickshell builds the pinned one with makepkg, in ~/.cache, and installs it
+# (pacman asks for your password). Without it this only says so.
+QS_PKG=sdata/dist-arch/illogical-impulse-quickshell-git
+qs_want="$(git -C "$DOTS" show "$REF:$QS_PKG/PKGBUILD" 2>/dev/null | sed -n "s/^_commit='\([0-9a-f]*\)'.*/\1/p" | head -1)"
+qs_have="$(qs --version 2>/dev/null | sed -n 's/.*revision \([0-9a-f]*\).*/\1/p' | head -1)"
+qs_why=""
+if [[ -n "$qs_want" && -n "$qs_have" && "$qs_want" != "$qs_have"* && "$qs_have" != "$qs_want"* ]]; then
+  qs_why="your Quickshell (${qs_have:0:8}) is not the build this shell is made for (${qs_want:0:8}); older ones start seconds slower"
+elif qs log -c ii 2>/dev/null | head -5 | grep -q 'was built against Qt'; then
+  qs_why="your Quickshell was built for an older Qt than the system has now, which can crash it"
+fi
+if [[ -n "$qs_why" ]] && ((QSBUILD)); then
+  command -v makepkg >/dev/null || { warn "$qs_why"; warn "no makepkg here: update Quickshell with your distribution's own tools"; exit 1; }
+  say "building Quickshell ${qs_want:0:8} (a few minutes); pacman then asks for your password to install it"
+  if ! ((DRY)); then
+    qs_build="${XDG_CACHE_HOME:-$HOME/.cache}/nothing-liquid/quickshell-build"
+    rm -rf "$qs_build"; mkdir -p "$qs_build"
+    git -C "$DOTS" archive "$REF" "$QS_PKG" | tar -x -C "$qs_build" --strip-components=3
+    # The build tools it needs that aren't here yet: installed by makepkg -s, and
+    # removed again below, together with installing the result (one password
+    # prompt at the end, not one that times out during the build)
+    qs_tools="$(cd "$qs_build" && makepkg --printsrcinfo | sed -n 's/^\tmakedepends = //p' | while read -r t; do pacman -Qq "$t" >/dev/null 2>&1 || echo "$t"; done)"
+    ( cd "$qs_build" && BUILDDIR="$qs_build/build" PKGDEST="$qs_build" SRCDEST="$qs_build/src" makepkg -s )
+    say "installing Quickshell"
+    sudo pacman -U --noconfirm "$qs_build"/illogical-impulse-quickshell-git-[0-9]*.pkg.tar.*
+    # shellcheck disable=SC2086
+    [[ -z "$qs_tools" ]] || sudo pacman -Rns --noconfirm $qs_tools || true
+    rm -rf "$qs_build"
+  fi
+elif [[ -n "$qs_why" ]]; then
+  warn "$qs_why"
+  warn "to build and install the right one: ./install.sh --quickshell"
+elif ((QSBUILD)); then
+  say "Quickshell is already the build this shell is made for"
+fi
 
 # ── 2. dotfiles ──────────────────────────────────────────────────────────────
 # The first install (before original/ existed) kept the originals in its backup.
@@ -202,6 +247,14 @@ if [[ -n "${HYPRLAND_INSTANCE_SIGNATURE:-}" ]]; then
   for _ in 1 2 3 4 5; do loaded && break; sleep 0.4; done
   loaded || hyprctl plugin load "$SO" >/dev/null 2>&1 || true
   qs -c ii kill >/dev/null 2>&1 || true
+  # A shell started by another Quickshell version doesn't hear that (after
+  # --quickshell, or a package update): stop this session's by process, or the
+  # new one starts beside it and there are two bars
+  for pid in $(pgrep -u "$USER" -x qs; pgrep -u "$USER" -x quickshell); do
+    { tr '\0' '\n' < "/proc/$pid/environ"; } 2>/dev/null | grep -qx "HYPRLAND_INSTANCE_SIGNATURE=$HYPRLAND_INSTANCE_SIGNATURE" || continue
+    tr '\0' ' ' < "/proc/$pid/cmdline" 2>/dev/null | grep -q -- '-c ii ' && kill "$pid" 2>/dev/null || true
+  done
+  for _ in 1 2 3 4 5 6 7 8 9 10; do qs -c ii ipc call TEST_ALIVE >/dev/null 2>&1 || break; sleep 0.2; done
   setsid -f qs -c ii >/dev/null 2>&1 || true
   pkill -USR1 -x kitty 2>/dev/null || true   # open kitty windows re-read kitty.conf (see-through background)
   say "done. Windows are glass where apps draw see-through: kitty and foot now, Dolphin and other Qt apps once reopened."
