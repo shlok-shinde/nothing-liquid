@@ -37,6 +37,7 @@ fi
 SO="$HOME/.local/lib/nothing-liquid/hyprglass.so"
 hyprctl plugin unload "$SO" >/dev/null 2>&1 || true
 rm -f "$SO"
+rm -f "$HOME/.local/lib/nothing-liquid/"{heal-glass.sh,hyprglass.built-for,source,.heal.lock,.rebuilding}
 say "removed the plugin"
 
 # a later install starts from whatever you have then

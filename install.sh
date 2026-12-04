@@ -56,14 +56,17 @@ command -v make >/dev/null && [[ -d /usr/include/hyprland ]] || {
   warn "building the plugin needs make, a C++ compiler and Hyprland's headers (/usr/include/hyprland)"; exit 1; }
 
 # ── 1. plugin ────────────────────────────────────────────────────────────────
-# Rebuilt from scratch whenever Hyprland changes (the plugin is ABI-bound to it),
-# and incrementally when its sources change.
+# Rebuilt from scratch whenever Hyprland changes (the plugin is ABI-bound to it):
+# any rebuild of the binary, not only a new version (heal-glass.sh --fingerprint),
+# or when a library it links is gone. Incrementally when its sources change.
 BUILT_FOR="$ROOT/.hyprglass-built-for"
-if [[ "$(cat "$BUILT_FOR" 2>/dev/null)" != "$have" ]]; then
+FINGERPRINT="$("$ROOT/heal-glass.sh" --fingerprint)"
+if [[ "$(cat "$BUILT_FOR" 2>/dev/null)" != "$FINGERPRINT" ]] ||
+   { [[ -f "$PLUGIN_SRC/hyprglass.so" ]] && ldd "$PLUGIN_SRC/hyprglass.so" 2>/dev/null | grep -q 'not found'; }; then
   say "building the glass plugin for Hyprland $have"
   run make -C "$PLUGIN_SRC" clean >/dev/null
   run make -C "$PLUGIN_SRC" -j"$(nproc)"
-  ((DRY)) || echo "$have" > "$BUILT_FOR"
+  ((DRY)) || echo "$FINGERPRINT" > "$BUILT_FOR"
 elif [[ ! -f "$PLUGIN_SRC/hyprglass.so" || -n "$(find "$PLUGIN_SRC/src" -newer "$PLUGIN_SRC/hyprglass.so" -print -quit)" ]]; then
   say "building the glass plugin"
   run make -C "$PLUGIN_SRC" -j"$(nproc)"
@@ -72,6 +75,14 @@ say "installing plugin -> ~/.local/lib/nothing-liquid/hyprglass.so"
 run mkdir -p "$HOME/.local/lib/nothing-liquid"
 run strip --strip-debug -o "$SO.new" "$PLUGIN_SRC/hyprglass.so"
 run mv -f "$SO.new" "$SO"   # a rename, never an overwrite: the running Hyprland has the old one mapped
+# After a system update the plugin may no longer fit the new Hyprland: at every
+# Hyprland start heal-glass.sh checks, and rebuilds it from this folder if needed
+if ((!DRY)); then
+  echo "$FINGERPRINT" > "$HOME/.local/lib/nothing-liquid/hyprglass.built-for"
+  echo "$ROOT" > "$HOME/.local/lib/nothing-liquid/source"
+  cp "$ROOT/heal-glass.sh" "$HOME/.local/lib/nothing-liquid/heal-glass.sh.new"
+  mv -f "$HOME/.local/lib/nothing-liquid/heal-glass.sh.new" "$HOME/.local/lib/nothing-liquid/heal-glass.sh"
+fi
 
 # ── 1b. Quickshell ───────────────────────────────────────────────────────────
 # The shell is made for the Quickshell build the dots pin (end-4's package
