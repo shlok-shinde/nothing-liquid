@@ -114,8 +114,22 @@ if [[ -n "$qs_why" ]] && ((QSBUILD)); then
     # prompt at the end, not one that times out during the build)
     qs_tools="$(cd "$qs_build" && makepkg --printsrcinfo | sed -n 's/^\tmakedepends = //p' | while read -r t; do pacman -Qq "$t" >/dev/null 2>&1 || echo "$t"; done)"
     ( cd "$qs_build" && BUILDDIR="$qs_build/build" PKGDEST="$qs_build" SRCDEST="$qs_build/src" makepkg -s )
-    say "installing Quickshell"
-    sudo pacman -U --noconfirm "$qs_build"/illogical-impulse-quickshell-git-[0-9]*.pkg.tar.*
+    qs_pkg="$(ls "$qs_build"/illogical-impulse-quickshell-git-[0-9]*.pkg.tar.* | head -1)"
+    # The build took minutes: whoever started it may have walked away. Call them
+    # back, and if the password prompt runs out anyway, keep the package and say
+    # how to finish rather than stopping without a word
+    say "installing Quickshell: pacman asks for your password"
+    printf '\a'
+    notify-send -a "Nothing Liquid" -u critical "Quickshell is built" \
+      "Enter your password in the terminal to install it." >/dev/null 2>&1 || true
+    if ! sudo pacman -U --noconfirm "$qs_pkg"; then
+      warn "Quickshell is built but not installed (the password prompt timed out or was refused). To finish:"
+      warn "  sudo pacman -U $(printf '%q' "$qs_pkg")"
+      # shellcheck disable=SC2086
+      [[ -z "$qs_tools" ]] || warn "  sudo pacman -Rns $(echo $qs_tools)   # the build tools it added"
+      warn "  ./install.sh                     # restarts the shell on it"
+      exit 1
+    fi
     # shellcheck disable=SC2086
     [[ -z "$qs_tools" ]] || sudo pacman -Rns --noconfirm $qs_tools || true
     rm -rf "$qs_build"
