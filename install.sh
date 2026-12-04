@@ -97,9 +97,19 @@ QS_PKG=sdata/dist-arch/illogical-impulse-quickshell-git
 qs_want="$(git -C "$DOTS" show "$REF:$QS_PKG/PKGBUILD" 2>/dev/null | sed -n "s/^_commit='\([0-9a-f]*\)'.*/\1/p" | head -1)"
 qs_have="$(qs --version 2>/dev/null | sed -n 's/.*revision \([0-9a-f]*\).*/\1/p' | head -1)"
 qs_why=""
+# Quickshell's own Qt warning is in the running shell's log: only worth reading
+# when that shell runs the installed Quickshell, not one replaced since it started
+# (the restart below brings the new one)
+qs_log_current() {
+  local bin pid
+  bin="$(readlink -f "$(command -v quickshell 2>/dev/null || command -v qs)" 2>/dev/null)"
+  pid="$(pgrep -u "$USER" -fo -- '-c ii' 2>/dev/null)"
+  [[ -n "$bin" && -n "$pid" ]] || return 0
+  (( $(stat -c %Z "$bin") < $(date +%s) - $(ps -o etimes= -p "$pid") ))   # %Z: when it was installed (%Y is when it was built)
+}
 if [[ -n "$qs_want" && -n "$qs_have" && "$qs_want" != "$qs_have"* && "$qs_have" != "$qs_want"* ]]; then
   qs_why="your Quickshell (${qs_have:0:8}) is not the build this shell is made for (${qs_want:0:8}); older ones start seconds slower"
-elif qs log -c ii 2>/dev/null | head -5 | grep -q 'was built against Qt'; then
+elif qs_log_current && qs log -c ii 2>/dev/null | head -5 | grep -q 'was built against Qt'; then
   qs_why="your Quickshell was built for an older Qt than the system has now, which can crash it"
 fi
 if [[ -n "$qs_why" ]] && ((QSBUILD)); then
