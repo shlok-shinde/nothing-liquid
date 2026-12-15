@@ -145,7 +145,16 @@ The dock icons work like taskbar buttons, through the lamp:
 - a window behind others comes to the front; a minimized one comes back out
 
 `SUPER+H` minimizes the focused window into its icon and `SUPER+SHIFT+H`
-brings the last one back. The warp is a Hyprland window transformer
+brings the last one back.
+
+An app's own title-bar buttons work too (`hyprglass/src/WindowButtons.cpp`):
+minimize does what `SUPER+H` does, and maximize switches the window between
+its tile and floating, like `SUPER+ALT+Space`. Floating, though, it takes the
+size the app picks for itself rather than the size of its tile, and it goes
+back to whatever size you last gave it. Only a request that follows a click or
+key press in that window counts, because some apps send these on their own at
+startup to restore a saved state. Hyprland also doesn't tell apps it can
+minimize, so many hide that button; the plugin tells them it can. The warp is a Hyprland window transformer
 (`hyprglass/src/Genie.cpp`, `genie.frag`); minimized windows wait on
 `special:minimized`. Also scriptable:
 
@@ -154,6 +163,7 @@ hyprctl hyprglass minimize [address:0x…] [x y w h] [ms]
 hyprctl hyprglass restore  [address:0x…] [x y w h] [ms]
 hyprctl hyprglass launch <class[,class…]> x y w h [timeout_ms]   # its next window opens out of the rect
 hyprctl hyprglass minimized
+hyprctl hyprglass buttons                    # title-bar button requests seen, and what was done
 qs -c ii ipc call genie clickApp <app-id>    # what a click on its dock icon does
 qs -c ii ipc call genie minimizeActive | restoreLast | restoreApp <app-id>
 
