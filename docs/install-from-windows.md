@@ -56,6 +56,12 @@ menu key straight away: often **F12**, F11, F9, F8 or Esc (Lenovo: F12 or the
 Novo button; HP: F9; Dell: F12; ASUS: F8 or Esc; Acer: F12). Pick the USB stick
 (the *UEFI:* one if it's listed twice).
 
+The stick's own menu starts the installer by itself after 15 seconds. To make
+sure the stick was written without errors first, pick **Check this USB for
+errors, then install** there: it reads the whole stick (a minute or two) and
+then starts the installer. If it stops at *one or more files are corrupted*,
+write the stick again, or use another stick.
+
 ## 3. The installer
 
 It opens by itself. It asks:

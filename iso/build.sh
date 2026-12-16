@@ -61,6 +61,52 @@ echo 'kernel_params_x86_64="console=ttyS0,115200 console=tty0"' >> "$PROFILE/pro
 while IFS= read -r -d '' f; do
   sed -i 's/Arch Linux install medium/Nothing Liquid installer/g' "$f"
 done < <(find "$PROFILE/efiboot" "$PROFILE/grub" "$PROFILE/syslinux" -type f \( -name '*.conf' -o -name '*.cfg' \) -print0 2>/dev/null)
+# Boot menus: a check of the stick, second in each menu. It is the installer's
+# entry plus archiso's checksum=y: before starting, it reads the whole system
+# image and compares it with airootfs.sha512. A good copy goes on into the
+# installer, a bad one stops at "ERROR: one or more files are corrupted".
+CHECK="Check this USB for errors, then install"
+for f in "$PROFILE"/efiboot/loader/entries/01-archiso-linux.conf; do
+  [[ -f "$f" ]] || continue
+  sed -e "s|^title .*|title    $CHECK (%ARCH%, UEFI)|" -e 's|^sort-key .*|sort-key 01b|' \
+      -e '/^options / s|$| checksum=y|' "$f" > "${f%/*}/01b-nothing-liquid-check.conf"
+done
+for f in "$PROFILE"/syslinux/archiso_sys-linux.cfg; do   # BIOS: copy the "arch" LABEL block
+  [[ -f "$f" ]] || continue
+  awk -v t="$CHECK" '
+    { print }
+    /^LABEL arch$/ { grab = 1 }
+    grab { blk[++n] = $0 }
+    grab && /^APPEND / {
+      grab = 0; print ""; help = 0
+      for (i = 1; i <= n; i++) {
+        l = blk[i]
+        if (l == "LABEL arch") l = "LABEL archcheck"
+        else if (l == "TEXT HELP") { print l; print "Read the whole USB stick and check it for errors first."; print "If it is fine, the installer starts."; help = 1; continue }
+        else if (l == "ENDTEXT") help = 0
+        else if (help) continue
+        else if (l ~ /^MENU LABEL /) l = "MENU LABEL " t " (%ARCH%, BIOS)"
+        else if (l ~ /^APPEND /) l = l " checksum=y"
+        print l
+      }
+    }' "$f" > "$f.new" && mv "$f.new" "$f"
+done
+for f in "$PROFILE"/grub/grub.cfg "$PROFILE"/grub/loopback.cfg; do   # GRUB (loopback boots)
+  [[ -f "$f" ]] || continue
+  awk -v t="$CHECK" '
+    { print }
+    /--id .archlinux. \{/ { grab = 1 }
+    grab { blk[++n] = $0 }
+    grab && /^\}/ {
+      grab = 0; print ""
+      for (i = 1; i <= n; i++) {
+        l = blk[i]
+        if (i == 1) { sub(/"[^"]*\(%ARCH%/, "\"" t " (%ARCH%", l); sub(/--id .archlinux./, "--id '\''archlinux-check'\''", l) }
+        else if (l ~ /^[ \t]*linux /) l = l " checksum=y"
+        print l
+      }
+    }' "$f" > "$f.new" && mv "$f.new" "$f"
+done
 # Its downloads in WORK, not in this computer's pacman cache
 ln -sfn "$WORK/pkg" "$PKG_LINK"
 sed -i "s|^#\?CacheDir.*|CacheDir = $PKG_LINK/|" "$PROFILE/pacman.conf"
