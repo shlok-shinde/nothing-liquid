@@ -11,6 +11,7 @@ the login screen shows. Standard library only; run by
 nothing-liquid-login-keys.service.
 """
 import glob
+import grp
 import json
 import os
 import re
@@ -163,9 +164,16 @@ def show(state, seq):
     """Tell the login screen what changed (it reads this when it sees the key)."""
     os.makedirs(os.path.dirname(OSD_FILE), mode=0o755, exist_ok=True)
     tmp = OSD_FILE + ".tmp"
-    with open(tmp, "w") as f:
+    # Only the login screen reads it (as the sddm user): the volume level is no
+    # secret, but nobody else needs it
+    fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o640)
+    with os.fdopen(fd, "w") as f:
         json.dump(dict(state, seq=seq), f)
-    os.chmod(tmp, 0o644)
+    try:
+        os.chown(tmp, 0, grp.getgrnam("sddm").gr_gid)
+    except (KeyError, OSError):
+        pass
+    os.chmod(tmp, 0o640)
     os.replace(tmp, OSD_FILE)
 
 
