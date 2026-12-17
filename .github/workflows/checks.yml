@@ -1,0 +1,114 @@
+name: Checks
+
+# On every push and pull request: is everything whole (this repository and the
+# dots and hyprglass it pins), does the glass still build for Arch's Hyprland,
+# and is nothing secret or unsafe in it.
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  integrity:
+    name: Files are whole
+    runs-on: ubuntu-latest
+    container:
+      image: archlinux:latest
+    steps:
+      - name: Tools
+        run: |
+          pacman -Syu --noconfirm
+          pacman -S --noconfirm --needed git python lua shellcheck
+
+      # Fails if dots or hyprglass points at a commit that was never pushed
+      - name: Checkout (with the pinned dots and hyprglass)
+        uses: actions/checkout@v4
+        with:
+          submodules: recursive
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Git objects are intact
+        run: |
+          git config --global --add safe.directory '*'
+          git fsck --full --no-dangling
+          git submodule foreach --quiet --recursive 'git fsck --no-dangling'
+
+      - name: Every script, config and data file parses
+        run: .github/scripts/check-files.sh
+
+  glass:
+    name: Glass builds for Arch's Hyprland
+    runs-on: ubuntu-latest
+    container:
+      image: archlinux:latest
+    steps:
+      - name: Tools
+        run: |
+          pacman -Syu --noconfirm
+          pacman -S --noconfirm --needed git base-devel hyprland pixman libdrm pkgconf glslang python
+          pacman -Q hyprland
+
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          submodules: true
+          persist-credentials: false
+
+      - name: Shaders compile
+        working-directory: hyprglass
+        run: python3 check-shaders.py
+
+      - name: Plugin builds
+        working-directory: hyprglass
+        run: make -j"$(nproc)"
+
+  secrets:
+    name: No secrets in the history
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout (all history)
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Gitleaks
+        uses: gitleaks/gitleaks-action@v2
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+  codeql:
+    name: CodeQL (${{ matrix.language }})
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      security-events: write # to report what it finds in the Security tab
+    strategy:
+      fail-fast: false
+      matrix:
+        language: [python, actions]
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Initialize CodeQL
+        uses: github/codeql-action/init@v3
+        with:
+          languages: ${{ matrix.language }}
+          build-mode: none
+          queries: security-extended
+
+      - name: Analyze
+        uses: github/codeql-action/analyze@v3
+        with:
+          category: /language:${{ matrix.language }}
