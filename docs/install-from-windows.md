@@ -34,6 +34,11 @@ drive › **Shrink Volume**. In *Enter the amount of space to shrink*, type
 `61440` (60 GB; more if you can spare it), then **Shrink**. A black bar,
 *Unallocated*, appears: leave it like that. The installer finds it.
 
+(Windows sometimes won't shrink C: by much, because of files it can't move. The
+installer's Disk step can also do it: **Change the partitions yourself › Open
+GParted**, right-click the Windows partition › Resize/Move, then the green tick
+to apply. Turn fast startup off first, as above, and not with BitLocker on.)
+
 **Make the USB stick.** Download `nothing-liquid-….iso` from the
 [releases page](https://github.com/shlok-shinde/nothing-liquid/releases). Write it
 to the stick with [Rufus](https://rufus.ie) (pick the stick, *SELECT* the ISO,
