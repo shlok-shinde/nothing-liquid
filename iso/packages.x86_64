@@ -8,3 +8,12 @@ libadwaita
 adwaita-fonts
 git
 python
+# GParted, from the installer's Disk step (shrink Windows, make room, change the
+# partitions by hand), and the file systems it works on: NTFS (Windows), FAT
+# (the EFI partition), exFAT, ext4, btrfs
+gparted
+ntfs-3g
+dosfstools
+exfatprogs
+e2fsprogs
+btrfs-progs

@@ -362,9 +362,9 @@ class Window(RunnerUI, Adw.ApplicationWindow):
         box = column()
         box.append(label("Where should it go?", "nl-heading"))
         holder = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=18)
-        spinner = Adw.Spinner() if hasattr(Adw, "Spinner") else Gtk.Spinner(spinning=True)
-        holder.append(spinner)
         box.append(holder)
+        self.disk_holder = holder
+        box.append(self.partitions_group())
         nxt = big_button("Next")
         nxt.set_sensitive(False)
         nxt.connect("clicked", lambda *_: self.confirm_disk())
@@ -373,14 +373,62 @@ class Window(RunnerUI, Adw.ApplicationWindow):
         p = self.page("Disk", box, "disks")
         p.connect("shown", lambda *_: nxt.get_sensitive() and nxt.grab_focus())
         self.nav.push(p)
+        self.scan_disks()
+
+    def scan_disks(self):
+        """(Again) look at the disks and list the choices, e.g. after GParted."""
+        holder = self.disk_holder
+        while child := holder.get_first_child():
+            holder.remove(child)
+        spinner = Adw.Spinner() if hasattr(Adw, "Spinner") else Gtk.Spinner(spinning=True)
+        holder.append(spinner)
+        self.choice.update(disk=None, mode=None)
+        self.disk_next.set_sensitive(False)
 
         def fill(found):
             holder.remove(spinner)
             self.fill_disks(holder, found)
-            if nxt.get_sensitive():
-                nxt.grab_focus()
+            if self.disk_next.get_sensitive():
+                self.disk_next.grab_focus()
         threading.Thread(target=lambda: GLib.idle_add(fill, DEMO_DISKS if DEMO else nldisks.disks()),
                          daemon=True).start()
+
+    def partitions_group(self):
+        """GParted, for whoever wants to make room or change the partitions by hand.
+        It opens over this window (the kiosk shows the newest); when it's closed, the
+        disks are looked at again, so the space it freed is offered."""
+        group = Adw.PreferencesGroup(title="Other options")
+        row = Adw.ActionRow(title="Change the partitions yourself",
+                            subtitle="With GParted: shrink, move, delete or make partitions. Close it to come back "
+                                     "here; the list above updates.")
+        row.set_subtitle_lines(0)
+        button = Gtk.Button(label="Open GParted", valign=Gtk.Align.CENTER)
+        button.add_css_class("pill")
+        row.add_suffix(button)
+        row.set_activatable_widget(button)
+        group.add(row)
+
+        def done():
+            button.set_sensitive(True)
+            button.set_label("Open GParted")
+            self.scan_disks()
+            return False
+
+        def run():
+            if not DEMO:  # (the demo touches no disk: it only looks again)
+                try:
+                    subprocess.run(["gparted"], env={**os.environ, "GTK_THEME": "Adwaita:dark"},
+                                   stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+                except OSError:
+                    pass
+            GLib.idle_add(done)
+
+        def start(*_):
+            button.set_sensitive(False)
+            button.set_label("GParted is open")
+            threading.Thread(target=run, daemon=True).start()
+        button.connect("clicked", start)
+        return group
 
     def fill_disks(self, holder, found):
         first_radio = None
@@ -426,7 +474,9 @@ class Window(RunnerUI, Adw.ApplicationWindow):
             if d["windows"] and not free_ok:
                 rows.append(self.note_row("warn", "No room next to Windows yet",
                                           "In Windows: right-click Start › Disk Management, right-click C: › Shrink "
-                                          "Volume, and shrink it by 60 GB or more. Then start this USB again."
+                                          "Volume, and shrink it by 60 GB or more. Then start this USB again. "
+                                          "(Or shrink it with GParted, below, after shutting Windows down fully: "
+                                          "hold Shift as you click Shut down. Not if BitLocker is on.)"
                                           if d["gpt"] else "This disk uses the older MBR layout, so Linux can't go "
                                           "next to Windows on it."))
             if d["bitlocker"]:
