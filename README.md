@@ -83,7 +83,9 @@ its own `quickshell:popup` layer so the glass reaches it). Click it again,
 anywhere else, or press `Esc` to close it. One is open at a time:
 
 - **resources**: CPU, memory and swap, each with its last few minutes as a
-  line, and a button for your system monitor (`apps.taskManager`)
+  line, and a button for your system monitor (`apps.taskManager`). Which
+  chips the bar shows, in what order, and when they turn red: Settings > Bar >
+  **Resources**
 - **media**: what's playing, with cover, seek line and controls, and the
   player to control when several are open. `SUPER+M` opens it too
 - **clock**: the time and date, this month's calendar (scroll for others) and
@@ -94,6 +96,10 @@ anywhere else, or press `Esc` to close it. One is open at a time:
 On a vertical bar they open beside it.
 
 ## Settings
+
+**Search** at the top of the Settings app (`SUPER+I`): type anywhere in it, or
+`Ctrl+F`, to find any setting by its name, section, choices or tooltip, and the
+shortcuts by what they do. Picking one opens its page there and lights it up.
 
 `SUPER+I` > Quick > **Liquid glass**:
 
@@ -340,6 +346,10 @@ Ollama, `prime-run <app>`. On the laptop this was made on, it powers off about 2
 seconds after the last app lets go. It never disappears, so every app and
 service finds it, whenever it started. In the performance profile NVIDIA's
 Dynamic Boost runs as well, giving the GPU power the CPU isn't using.
+
+The bar shows the GPU and its video memory (VRAM) next to the CPU, and they say
+"off" while it sleeps. They're read only while an app uses the GPU: reading it
+would wake it.
 
 For that, Hyprland runs on the integrated GPU. A Hyprland that opens the NVIDIA
 GPU keeps it awake all day, a few watts gone for nothing. The NVIDIA GPU joins
