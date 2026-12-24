@@ -9,6 +9,7 @@ the password once) and runs in it, depending on what you pick:
     computer without end-4's desktop yet,
   - ./install.sh: the glass plugin and the fork's files,
   - sddm/install.sh (the login screen) and the power button setting,
+  - bluetooth/install.sh: the Bluetooth radio kept awake, for a steady connection,
   - ./uninstall.sh to take it off again.
 What those scripts ask in the terminal (sudo's password, pacman's yes / no,
 end-4's retry / exit / ignore after a failed command) comes up as a dialog.
@@ -47,6 +48,7 @@ CONFIG = HOME / ".config/illogical-impulse/config.json"
 LOGS = Path(os.environ.get("XDG_CACHE_HOME") or HOME / ".cache") / "nothing-liquid/logs"
 POWER_KEY_CONF = "/etc/systemd/logind.conf.d/10-nothing-liquid-power-key.conf"
 LOGIN_THEME = Path("/usr/share/sddm/themes/nothing-liquid")
+BT_AWAKE_CONF = "/etc/modprobe.d/nothing-liquid-bluetooth.conf"
 DOTO_URL = "https://raw.githubusercontent.com/google/fonts/main/ofl/doto/Doto%5BROND%2Cwght%5D.ttf"
 HYPRLAND_TARGET = (0, 57)
 APP_ID = "io.github.shlok_shinde.NothingLiquid"  # also the desktop file's name, so docks find its icon
@@ -178,6 +180,9 @@ def detect():
     s["dm"] = dm[:-len(".service")] if dm.endswith(".service") else None
     s["login_theme"] = LOGIN_THEME.exists()
     s["power_key"] = os.path.exists(POWER_KEY_CONF)
+    # A USB Bluetooth radio (btusb drives nearly every laptop's): bluetooth/install.sh keeps it awake
+    s["bt_radio"] = bool(glob.glob("/sys/bus/usb/drivers/btusb/*:*"))
+    s["bt_awake"] = os.path.exists(BT_AWAKE_CONF)
     s["in_hyprland"] = bool(os.environ.get("HYPRLAND_INSTANCE_SIGNATURE"))
     s["kde"] = "KDE" in os.environ.get("XDG_CURRENT_DESKTOP", "") or shutil.which("plasmashell") is not None
     s["build_tools"] = all(shutil.which(x) for x in ("make", "g++", "pkg-config")) and os.path.isdir("/usr/include/hyprland")
@@ -293,8 +298,9 @@ def plan(c: Choices, s):
     me = q(str(Path(__file__).resolve()))
     steps = []
     login = c.login and s["dm"] == "sddm"
-    removing_system = c.mode == "remove" and (s["login_theme"] or s["power_key"])
-    needs_sudo = c.mode == "full" or login or (c.power and not s["power_key"]) or removing_system \
+    bt = s["bt_radio"] and not s["bt_awake"] and c.mode in ("full", "overlay", "update")
+    removing_system = c.mode == "remove" and (s["login_theme"] or s["power_key"] or s["bt_awake"])
+    needs_sudo = c.mode == "full" or login or bt or (c.power and not s["power_key"]) or removing_system \
         or (c.mode == "overlay" and not s["build_tools"]) or (c.mode == "update" and s["login_theme"])
     if needs_sudo and not DRY:
         steps.append(Step("sudo", "Getting permission",
@@ -318,6 +324,12 @@ def plan(c: Choices, s):
                  "~/ii-original-dots-backup first.",
                  f"cd {D} && bash ./setup install-files {flags}", 40),
         ]
+    if bt:
+        steps.append(Step("bluetooth", "Keeping Bluetooth steady",
+                          "The Bluetooth radio stays awake instead of napping between sounds, so earbuds don't "
+                          "stutter or drop out and mice and keyboards don't lag.",
+                          f"bash {R}/bluetooth/install.sh", 5, skippable=True,
+                          skip_note="Bluetooth stays as it was; run bluetooth/install.sh later to set it up."))
     if c.mode == "overlay" and not s["build_tools"]:
         steps.append(Step("tools", "Installing build tools", "What it takes to build the glass for your Hyprland.",
                           "sudo pacman -S --needed --noconfirm base-devel", 60))
@@ -358,6 +370,10 @@ def plan(c: Choices, s):
         elif s["power_key"]:
             steps.append(Step("power-off", "Putting the power button back", "Any press shuts down again.",
                               f"sudo rm -f {POWER_KEY_CONF} && sudo systemctl reload systemd-logind", 5, skippable=True))
+        if s["bt_awake"]:
+            steps.append(Step("bluetooth-off", "Letting the Bluetooth radio nap again",
+                              "As Linux has it out of the box: it sleeps when it has nothing to send.",
+                              f"bash {R}/bluetooth/install.sh --uninstall", 5, skippable=True))
     steps.append(Step("finish", "Finishing up", "Tidying up.", "nl_finish", 2))
     if DEMO:
         for st in steps:
@@ -366,7 +382,7 @@ def plan(c: Choices, s):
     elif DRY:
         for st in steps:
             if st.key in ("deps", "setups", "files", "tools", "font", "prefs", "login", "power",
-                          "pull", "uninstall", "login-off", "power-off"):
+                          "pull", "uninstall", "login-off", "power-off", "bluetooth", "bluetooth-off"):
                 st.command = f"echo {q('would run: ' + st.command)}; sleep 1"
     return steps
 
@@ -566,7 +582,7 @@ class Window(RunnerUI, Adw.ApplicationWindow):
 
         def done(s):
             if DEMO:  # walk through as a newcomer would
-                s.update(end4=False, nl=False, in_hyprland=False, login_theme=False, power_key=False)
+                s.update(end4=False, nl=False, in_hyprland=False, login_theme=False, power_key=False, bt_awake=False)
             self.system = s
             group.remove(spinner_row)
             found = checks(s)
