@@ -423,6 +423,22 @@ every Hyprland update.
 Keeping your own tweaks on a branch of the dots fork? Point the installer at it:
 `git -C dots config nothing-liquid.installRef my-branch`.
 
+#### Bluetooth
+
+Linux lets a USB Bluetooth radio sleep 2 seconds after it last sent anything.
+Many radios wake from that slowly, Realtek's Wi-Fi + Bluetooth cards (RTL8852BE,
+RTL8822CE and others) most of all: earbuds stutter or cut out for a moment, mice
+and keyboards lag, and devices sometimes fail to reconnect. The installer window
+keeps the radio awake while Bluetooth is on (`btusb enable_autosuspend=n`, in
+`/etc/modprobe.d/nothing-liquid-bluetooth.conf`), at a cost of a few milliwatts.
+By hand:
+
+```
+bluetooth/install.sh              # asks for sudo; no restart needed
+bluetooth/install.sh --status     # is each radio awake?
+bluetooth/install.sh --uninstall  # let it nap again
+```
+
 ## Credits
 
 - [end-4/dots-hyprland](https://github.com/end-4/dots-hyprland): the
