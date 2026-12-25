@@ -117,8 +117,9 @@ repo="$PROFILE/airootfs/usr/share/nothing-liquid/repo"
 git() { command git -c safe.directory='*' -c protocol.file.allow=always -c core.logAllRefUpdates=false "$@"; }
 # Only what is being released: this branch, and of dots and hyprglass the pinned
 # commits with their history. A plain clone would take every branch of the folders
-# here along, private ones too.
-git clone -q --no-hardlinks --single-branch "$ROOT" "$repo"
+# here along, private ones too, and one without --no-local all of git's storage, with
+# stashes and commits that were thrown away.
+git clone -q --no-local --single-branch "$ROOT" "$repo"
 git -C "$repo" remote set-url origin "$REPO_URL"
 git -C "$repo" submodule -q init
 for sub in dots hyprglass; do
