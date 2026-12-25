@@ -239,7 +239,9 @@ def iso(image, work):
         sys.exit("couldn't tell the image's packages apart from the rest")
     for p in every:
         if NOT_IN_AN_IMAGE.search(p) and p not in packaged:
-            problem(f"image /{p}", "a file that belongs to one computer")
+            # (a saved network's file is named after it)
+            shown_as = f"{p.rsplit('/', 1)[0]}/…" if re.match(r"var/lib/iwd/|etc/NetworkManager/", p) else p
+            problem(f"image /{shown_as}", "a file that belongs to one computer")
     fs = work / "fs"
     extract(fs, [p for p in every if not NO_SCAN.match(p) and (p not in packaged or p.startswith("etc/"))])
 
@@ -265,9 +267,9 @@ def iso(image, work):
         if not re.fullmatch(r"[\w.-]+/[\w.-]+", slug):
             continue  # (reported above)
         shown = set(git(public(slug, work), "rev-list", "--all").split())
-        secret = have - shown
-        if secret:
-            problem(f"image /{name}", f"{len(secret)} commits that aren't on GitHub, such as {sorted(secret)[0][:8]}")
+        unpublished = have - shown
+        if unpublished:
+            problem(f"image /{name}", f"{len(unpublished)} commits that aren't on GitHub, such as {min(unpublished)[:8]}")
         print(f"image /{name}: {len(have)} commits, {len(have & shown)} of them on GitHub")
 
     # Everything else that isn't a package's
