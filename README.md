@@ -341,8 +341,10 @@ the login screen. Run it again (it's in your apps menu as Nothing Liquid) to
 update or remove it.
 
 Installed from the USB image 2026.12.24 or older, and the update fails at
-"Downloading the latest version"? Run the command above once: it repairs that and
-updates.
+"Downloading the latest version"? You don't need a new image: run the command above
+once, and it repairs that and updates. Or stay in the window: press Try again, and
+when that fails too, close it, open it again and update. An install that still has
+Hyprland 0.56 needs a system update first (`sudo pacman -Syu`).
 
 ![The installer: welcome, checking the computer, a question from the package manager while installing](docs/media/installer.png)
 

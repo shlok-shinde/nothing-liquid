@@ -4,6 +4,8 @@
 # installer/live/install-system.sh, and the update steps of installer/get.sh and the
 # installer window, as they are written there. The build folder is a throwaway one with
 # private branches and a stash planted in it, and GitHub is a stand-in on this computer.
+# Then the same for systems installed from every image released so far: they have to
+# get to this version without a new image.
 #   .github/scripts/test-iso-copy.sh
 # Needs git, python3 and the submodules checked out (one fetch of end-4's from GitHub).
 set -euo pipefail
@@ -111,18 +113,29 @@ git -C "$h" update-ref refs/heads/work "${NEW[main]}"
 
 get="$(lines "$SRC/installer/get.sh" '/^if \[\[ -d "\$DEST\/.git"/' '/^else/')
 fi"
-app() { # the installer window's update command, for a folder
-  python3 - "$SRC/installer/nothing-liquid-installer" "$1" <<'PY'
+app() { # the update command of an installer window, for a folder
+  python3 - "$1" "$2" <<'PY'
 import ast, shlex, sys
 for n in ast.walk(ast.parse(open(sys.argv[1]).read())):
     if isinstance(n, ast.Call) and getattr(n.func, "id", "") == "Step" and getattr(n.args[0], "value", "") == "pull":
         print(eval(compile(ast.Expression(n.args[3]), "step", "eval"), {"R": shlex.quote(sys.argv[2])}))
 PY
 }
+arrived() { at "$1" "${NEW[main]}" && at "$1/dots" "${NEW[dots]}" && at "$1/hyprglass" "${NEW[hyprglass]}"; }
 update() { # get|app, folder
   if [[ $1 == get ]]; then ( say() { echo "$*"; }; DEST="$2"; eval "$get" ) >"$T/log" 2>&1
-  else local cmd; cmd="$(app "$2")"; [[ -n "$cmd" ]] && bash -c "$cmd" >"$T/log" 2>&1; fi || { cat "$T/log"; return 1; }
-  at "$2" "${NEW[main]}" && at "$2/dots" "${NEW[dots]}" && at "$2/hyprglass" "${NEW[hyprglass]}" || { cat "$T/log"; return 1; }
+  else local cmd; cmd="$(app "$SRC/installer/nothing-liquid-installer" "$2")"; [[ -n "$cmd" ]] && bash -c "$cmd" >"$T/log" 2>&1; fi || { cat "$T/log"; return 1; }
+  arrived "$2" || { cat "$T/log"; return 1; }
+}
+window() { # folder: its own installer's Update and Try again, then closed, opened and again
+  local cmd
+  : >"$T/log"
+  for _ in opened reopened; do
+    cmd="$(app "$1/installer/nothing-liquid-installer" "$1")"
+    [[ -n "$cmd" ]] || return 1
+    for _ in update try-again; do bash -c "$cmd" >>"$T/log" 2>&1 && arrived "$1" && return; done
+  done
+  cat "$T/log"; return 1
 }
 for how in get app; do
   cp -a "$disk" "$T/$how"
@@ -135,4 +148,39 @@ for how in get app; do
   done
   check "$how: repairs and updates an install from an older USB" update "$how" "$T/$how-old"
 done
+
+# ── every image released so far ──────────────────────────────────────────────
+# (up to 2026.12.24 the window's own update fails twice, and brings its repair with
+# the second try)
+git -C "$h" fetch -q --no-tags "file://$SRC" "+refs/tags/v*:refs/tags/v*"
+images=0
+for v in $(git -C "$h" tag -l 'v*'); do
+  if ! git -C "$h" merge-base --is-ancestor "$v" work; then
+    # The images are made from the nvidia branch
+    ! grep -q 'NL_BRANCH:-nvidia' "$SRC/installer/get.sh" || bad "$v isn't in this branch's history: installs from it can't update to it"
+    continue
+  fi
+  images=$((images + 1))
+  stick="$T/stick/$v"
+  git clone -q "file://$h" "$stick"
+  git -C "$stick" reset -q --hard "$v"
+  for s in "${SUBS[@]}"; do
+    git clone -q "file://$T/hub/${GH[$s]}.git" "$stick/$s"
+    git -C "$stick/$s" checkout -q "$(git -C "$stick" rev-parse "HEAD:$s")" || { bad "$v: its $s isn't in the history of today's"; continue 2; }
+  done
+  git -C "$h" show "$v:installer/live/install-system.sh" >"$T/install-system.sh"
+  ( say() { :; }; in_target() { :; }; T="$T/disk-$v"; NL_USER=u; NL_REPO="$stick"; NL_REPO_URL=https://github.com/shlok-shinde/nothing-liquid.git
+    steps="$(lines "${T%/*}/install-system.sh" '/^home="\$T\/home/' '/^in_target chown/')"; eval "$steps" )
+  rm -rf "$T/stick"
+  old="$T/disk-$v/home/u/.local/share/nothing-liquid/repo"
+  cp -a "$old" "$T/get-$v"
+  check "installed from $v: updates by get.sh" update get "$T/get-$v"
+  check "installed from $v: updates by its window" window "$old"
+  rm -rf "$T/get-$v" "$T/disk-$v"
+done
+if grep -q 'NL_BRANCH:-nvidia' "$SRC/installer/get.sh"; then
+  check "found the released images ($images)" test "$images" -gt 0
+else
+  echo "($images released images are in this branch's history: they follow nvidia)"
+fi
 exit "$failed"

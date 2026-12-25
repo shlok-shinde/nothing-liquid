@@ -56,6 +56,7 @@ for line in (ROOT / ".github/privacy-allowed.txt").read_text().splitlines():
         allowed_text.add(line.lower())
 words = [w.strip().lower().encode() for w in os.environ.get("PRIVATE_WORDS", "").splitlines() if len(w.strip()) > 3]
 problems = []
+EXIFTOOL = shutil.which("exiftool") or shutil.which("exiftool", path="/usr/bin/vendor_perl")  # (Arch's place for it)
 
 
 def problem(where, what):
@@ -146,7 +147,9 @@ def check_repo(name, d, own):
 
 
 def check_photos(name, d, rev, own_only):
-    if not shutil.which("exiftool"):
+    if not EXIFTOOL:
+        if os.environ.get("GITHUB_ACTIONS"):
+            sys.exit("needs exiftool")
         print("(exiftool not installed: photo data skipped)")
         return
     ours = git(d, "log", "--format=", "--name-only", "--diff-filter=AM", *own_only).splitlines()
@@ -156,7 +159,7 @@ def check_photos(name, d, rev, own_only):
         for p in pics:
             f = Path(t) / ("x" + Path(p).suffix)
             f.write_bytes(run("git", "-C", d, "cat-file", "blob", f"{rev}:{p}"))
-            for tag, value in json.loads(run("exiftool", "-json", f))[0].items():
+            for tag, value in json.loads(run(EXIFTOOL, "-json", f))[0].items():
                 if PHOTO_DATA.match(tag) and str(value).strip():
                     problem(f"{name} {p}", f"photo data: {tag}")
     print(f"{name}: {len(pics)} pictures and videos checked for photo data")
