@@ -284,9 +284,9 @@ def demo_command(key):
                 "for i in $(seq 1 40); do printf '\\r(%2d/40) installing demo-package-%02d   [%-40s] %3d%%' "
                 "$i $i \"$(head -c $i < /dev/zero | tr '\\0' '#')\" $((i*100/40)); sleep 0.12; done; echo; "
                 "read -p ':: demo-a and demo-b are in conflict. Remove demo-b? [y/N] ' a; echo \"answer: $a\"",
-        "setups": "echo 'Command \"demo-step\" has failed.'; echo '  r = Repeat this command (DEFAULT)'; "
+        "setups": "for t in 1 2; do echo 'Command \"demo-step\" has failed.'; echo '  r = Repeat this command (DEFAULT)'; "
                   "echo '  e = Exit now'; echo '  i = Ignore this error and continue'; read -p ' [R/e/i]: ' a; "
-                  "echo \"answer: $a\"",
+                  "echo \"answer: $a\"; done",
         "files": "read -p 'Enter a number (default=1): ' n; echo \"picked ${n:-1}\"; sleep 1",
         "glass": "for f in build link strip install; do echo \"glass: $f\"; sleep 0.6; done",
     }.get(key, "sleep 1; echo done")
@@ -430,7 +430,7 @@ class Window(RunnerUI, Adw.ApplicationWindow):
         start.set_sensitive(False)
         start.connect("clicked", lambda *_: self.first_boot_start())
         box.append(start)
-        box.append(label("If it gets stuck: Ctrl+Alt+F2 opens a text console (log in with your username and "
+        box.append(label("If it gets stuck: Ctrl+Alt+F3 opens a text console (log in with your username and "
                          "password), Ctrl+Alt+F1 comes back here.", "caption", "dim-label", xalign=0.5))
         rows = []
         state = {"tries": 0}
