@@ -1,0 +1,6 @@
+# zizmor (privacy.yml): what is meant to be as it is
+rules:
+  # The checks run on today's Arch on purpose: the glass has to build for the Hyprland
+  # that Arch ships now, and every tool here comes from its packages anyway.
+  unpinned-images:
+    disable: true
