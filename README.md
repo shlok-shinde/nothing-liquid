@@ -177,6 +177,15 @@ hyprctl hyprglass touch X Y [hold_ms]       # light the glass as if pressed ther
 hyprctl hyprglass touch-probe X Y           # would a press there light anything?
 ```
 
+## Dock magnification
+
+The dock's icons grow under the pointer, like the macOS Dock's, and push their
+neighbours aside. The glass moves with them: the bar's top edge swells over the
+icons that grow, and the rim and the refraction follow the bend. Settings >
+Interface > Dock turns it off or sets the size (1.2x to 3x). The bar is
+`modules/ii/dock/DockBar.qml`; the glass follows it through hyprglass's
+`mask_mode = "alpha_region"`.
+
 ## App drawer
 
 The dock's apps button (the grid of dots, at its right end) opens the search
