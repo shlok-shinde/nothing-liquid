@@ -1,0 +1,14 @@
+# remove from airootfs!
+# nvme-cli makes a host id when it is installed, from the hardware id of the computer
+# that builds the image: every image would carry it.
+[Trigger]
+Operation = Install
+Operation = Upgrade
+Type = Package
+Target = nvme-cli
+
+[Action]
+Description = Removing the building computer's id (/etc/nvme)...
+When = PostTransaction
+Depends = coreutils
+Exec = /usr/bin/rm -f /etc/nvme/hostnqn /etc/nvme/hostid
