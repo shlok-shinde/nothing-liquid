@@ -294,9 +294,9 @@ for sub in dots hyprglass; do
 done
 git -c safe.directory='*' -c protocol.file.allow=always -C "$repo" submodule -q update --init
 git -C "$repo" remote set-url origin "$NL_REPO_URL"
-git -C "$repo" config --unset submodule.dots.url
-git -C "$repo" config --unset submodule.hyprglass.url
-git -C "$repo" submodule -q sync   # back to GitHub, for updates
+# dots and hyprglass back to GitHub too, for updates (sync skips a submodule whose
+# url is unset, so leave them set)
+git -C "$repo" submodule -q sync
 in_target chown -R "$NL_USER:$NL_USER" "/home/$NL_USER/.local"
 # The USB's dot-matrix font, for the first start's screen and the desktop's titles
 [[ -d /usr/share/fonts/nothing-liquid ]] && cp -r /usr/share/fonts/nothing-liquid "$T/usr/share/fonts/"

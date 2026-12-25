@@ -308,6 +308,9 @@ def plan(c: Choices, s):
                           "sudo -v && nl_keepalive", 10))
     if c.mode == "update":
         steps.append(Step("pull", "Downloading the latest version", "Fetching what changed since your install.",
+                          # init and sync: installs from the USB up to 2026.12.24 look for dots and
+                          # hyprglass on the USB, not on GitHub
+                          f"git -C {R} submodule init && git -C {R} submodule sync && "
                           f"git -C {R} pull --ff-only && git -C {R} submodule update --init --recursive", 30))
     if c.mode == "full":
         flags = "-f --skip-allgreeting" + ("" if s["kde"] else " --skip-plasmaintg")

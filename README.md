@@ -340,6 +340,10 @@ to `~/.cache/nothing-liquid/logs`. When it's done, log out and pick Hyprland on
 the login screen. Run it again (it's in your apps menu as Nothing Liquid) to
 update or remove it.
 
+Installed from the USB image 2026.12.24 or older, and the update fails at
+"Downloading the latest version"? Run the command above once: it repairs that and
+updates.
+
 ![The installer: welcome, checking the computer, a question from the package manager while installing](docs/media/installer.png)
 
 From a clone, the same window: `installer/nothing-liquid-installer`

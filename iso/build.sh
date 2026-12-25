@@ -114,13 +114,21 @@ grep -q '^CacheDir' "$PROFILE/pacman.conf" || sed -i "/^\[options\]/a CacheDir =
 
 say "a copy of Nothing Liquid (as committed) for the installer to put on the disk"
 repo="$PROFILE/airootfs/usr/share/nothing-liquid/repo"
-git() { command git -c safe.directory='*' -c protocol.file.allow=always "$@"; }
-git clone -q --no-hardlinks "$ROOT" "$repo"
-for sub in dots hyprglass; do git -C "$repo" config "submodule.$sub.url" "$ROOT/$sub"; done
-git -C "$repo" submodule -q update --init
+git() { command git -c safe.directory='*' -c protocol.file.allow=always -c core.logAllRefUpdates=false "$@"; }
+# Only what is being released: this branch, and of dots and hyprglass the pinned
+# commits with their history. A plain clone would take every branch of the folders
+# here along, private ones too.
+git clone -q --no-hardlinks --single-branch "$ROOT" "$repo"
 git -C "$repo" remote set-url origin "$REPO_URL"
-for sub in dots hyprglass; do git -C "$repo" config --unset "submodule.$sub.url"; done
-git -C "$repo" submodule -q sync
+git -C "$repo" submodule -q init
+for sub in dots hyprglass; do
+  git init -q "$repo/$sub"
+  git -C "$repo/$sub" remote add origin "$(git -C "$repo" config "submodule.$sub.url")"
+  git -C "$repo/$sub" fetch -q --no-tags --update-shallow "$ROOT/$sub" "$(git -C "$repo" rev-parse "HEAD:$sub")"
+  git -C "$repo/$sub" checkout -q --detach FETCH_HEAD
+  rm -f "$repo/$sub/.git/FETCH_HEAD"   # names the folder here
+done
+git -C "$repo" submodule -q absorbgitdirs
 say "  $(git -C "$repo" log --oneline -1)"
 
 say "the Doto font, for the window's titles"

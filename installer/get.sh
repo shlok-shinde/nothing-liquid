@@ -32,7 +32,10 @@ fi
 
 if [[ -d "$DEST/.git" ]]; then
   say "Updating Nothing Liquid in $DEST"
-  git -C "$DEST" pull --ff-only --quiet && git -C "$DEST" submodule update --init --recursive --quiet \
+  # (init and sync: installs from the USB up to 2026.12.24 look for dots and
+  # hyprglass on the USB, not on GitHub)
+  git -C "$DEST" submodule --quiet init && git -C "$DEST" submodule --quiet sync \
+    && git -C "$DEST" pull --ff-only --quiet && git -C "$DEST" submodule update --init --recursive --quiet \
     || say "Couldn't update it (no internet?): opening the copy you have."
 else
   say "Downloading Nothing Liquid to $DEST"
