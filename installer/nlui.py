@@ -377,6 +377,7 @@ class RunnerUI:
     pending_live = None
     demo = False
     log_path = None
+    retried = frozenset()  # commands that failed and were repeated without asking
 
     def make_log(self, height=260):
         self.logview = Gtk.TextView(editable=False, cursor_visible=False, monospace=True,
@@ -444,6 +445,13 @@ class RunnerUI:
             self.ask("The package manager is asking", body + "\n\nIf you're not sure, the highlighted answer is "
                      "its own suggestion.", [("n", "No"), ("y", "Yes")], "y" if default_yes else "n")
         elif kind == "failure":
+            # Once by itself: mostly a server that was away for a moment. Then it asks
+            failed = next((line for line in reversed(recent) if re.search(r'Command ".*" has failed', line)), text)
+            if failed not in self.retried:
+                self.retried = self.retried | {failed}
+                self.on_line("· that didn't work: trying it once more in a few seconds")
+                GLib.timeout_add(8000, self.retry, self.runner, token)
+                return
             tail = "\n".join(line for line in recent[-12:] if line.strip())
             self.ask("A command didn't work", "Often it's a download that broke off: trying again usually works. "
                      "Skipping it can leave part of the desktop not working.",
@@ -451,6 +459,11 @@ class RunnerUI:
                      appearance={"i": Adw.ResponseAppearance.DESTRUCTIVE})
         else:
             self.ask_text(question)
+
+    @staticmethod
+    def retry(runner, token):
+        runner.answer("r", token)
+        return False
 
     def reply(self, text, secret=False):
         self.dialog = None
