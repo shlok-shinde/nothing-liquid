@@ -1,0 +1,102 @@
+name: Privacy and security
+
+# Nothing private in what is public: this repository, the dots and hyprglass forks
+# (every branch of them), and what the USB image would take along. Once a week too,
+# because a push to a fork doesn't start this. The image itself: image.yml.
+on:
+  push:
+  pull_request:
+  schedule:
+    - cron: "23 5 * * 1"
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  private:
+    name: Nothing private on GitHub
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    container:
+      image: archlinux:latest
+    steps:
+      - name: Tools
+        run: |
+          pacman -Syu --noconfirm
+          pacman -S --noconfirm --needed git python curl perl-image-exiftool gitleaks
+
+      - name: Checkout (all history)
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Addresses, home folders, ids, photo data, private branches
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PRIVATE_WORDS: ${{ secrets.PRIVATE_WORDS }} # optional: more words to look for, one per line
+        run: |
+          git config --global --add safe.directory '*'
+          .github/scripts/check-privacy.py repos --keep "$RUNNER_TEMP/repos"
+
+      # (this repository's own: checks.yml)
+      - name: Keys and tokens in the forks' own commits
+        if: ${{ !cancelled() }}
+        run: |
+          for fork in dots-hyprland hyprglass; do
+            gitleaks git --redact --no-banner --log-opts="--branches --tags --not --glob=refs/upstream/*" \
+              "$RUNNER_TEMP/repos/shlok-shinde_$fork"
+          done
+
+  usb-copy:
+    name: The USB image takes only what is released, and updates
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    container:
+      image: archlinux:latest
+    steps:
+      - name: Tools
+        run: |
+          pacman -Syu --noconfirm
+          pacman -S --noconfirm --needed git python
+
+      - name: Checkout (with the pinned dots and hyprglass)
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          submodules: true
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Build folder with private things in it, copied, installed, updated
+        run: .github/scripts/test-iso-copy.sh
+
+  workflows:
+    name: These workflows are safe
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    container:
+      image: archlinux:latest
+    steps:
+      - name: Tools
+        run: |
+          pacman -Syu --noconfirm
+          pacman -S --noconfirm --needed git actionlint shellcheck zizmor
+
+      - name: Checkout
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+
+      - name: Correct (actionlint)
+        run: actionlint -color .github/workflows/*.yml
+
+      - name: Safe (zizmor)
+        if: ${{ !cancelled() }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: zizmor --color=always .github/workflows

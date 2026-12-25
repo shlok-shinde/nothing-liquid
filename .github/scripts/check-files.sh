@@ -3,6 +3,7 @@
 #   - no merge conflict markers left in a text file
 #   - every shell script, Python file, Lua config and JSON file parses
 #   - the repository's own shell scripts have no errors ShellCheck finds
+#   - its own code does nothing plainly unsafe (unchecked downloads, open permissions)
 # .github/workflows/checks.yml runs it on every push; it runs locally too:
 #   .github/scripts/check-files.sh
 # Needs: git, bash, python3, luac (Lua 5.5, as Hyprland), shellcheck (optional).
@@ -102,6 +103,17 @@ if command -v shellcheck >/dev/null; then
 else
   echo "(shellcheck not installed: skipped)"
 fi
+
+# Plainly unsafe: a download nobody can vouch for, a file anybody can change, a
+# package without its signature, root without a password
+unsafe='(curl|wget) .*(--insecure|--no-check-certificate)|curl (.* )?-[a-zA-Z]*k( |$)|(curl|wget) [^#]*http://|(curl|wget) [^|#]*\| *(sudo )?(ba|z)?sh( |$)'
+unsafe+='|sslVerify[ =]+false|SigLevel *= *(Never|.*TrustAll)|chmod (-R )?(0?777|666|[ao]*[ao]\+[rx]*w)|NOPASSWD|PermitEmptyPasswords +yes'
+for f in "${text[@]}"; do
+  case "$f" in dots/* | hyprglass/* | .github/* | *.md) continue ;; esac
+  while IFS= read -r line; do
+    fail "$f" "unsafe, line ${line%%:*}: ${line#*:}"
+  done < <(grep -nE "$unsafe" "$f")
+done
 
 echo "checked ${#text[@]} text files: ${#shell[@]} shell, ${#python[@]} python, ${#lua[@]} lua, ${#json[@]} json (${#own[@]} scripts of our own through shellcheck)"
 exit "$failed"

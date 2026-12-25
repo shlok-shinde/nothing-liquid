@@ -1,0 +1,11 @@
+# What .github/scripts/check-privacy.py may find, one per line.
+
+# Addresses commits may carry, as the sha256 of the address in lower case:
+#   printf %s me@example.com | sha256sum
+# GitHub's noreply addresses are always fine.
+sha256:24b7bc1b9fbbf9f80400cdd72d9a7b1b9c974c1e797a91ac2ff5499e25286814   # shlok-shinde's commits
+
+# Text
+c12a7328-f81f-11d2-ba4b-00a0c93ec93b   # the EFI partition type
+/home/demo-card                        # a stand-in, in a test
+/home/u                                # the same, in test-iso-copy.sh
